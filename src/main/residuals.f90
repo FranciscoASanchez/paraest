@@ -216,9 +216,8 @@ subroutine pure_component_residuals(FCION, numExp)
 
   double precision :: WDC(1), WTEMPCRIT(1), WPRCRIT(1), ONUASOCW(NGAM,1), wZ(2)
   integer :: NUW(NGM,1)
-  double precision :: feed(NCMgca), lnPhi(NCMgca), dLnPhi(NCMgca,NCMgca), dLnPhiT(NCMgca), dLnPhiP(NCMgca)
   double precision :: wTemp, wPsat, APART, WZFASL, WZFASV, HRV, HRL, TR, Yu, DHSL, vCond, zCond, pLiq, rV
-  integer :: i, j, n, IERRYAF, iGP, iGz, iErrPSat, iComp, iErr
+  integer :: i, j, n, IERRYAF, iErrPSat
 
   do i = 1, NC
     if (NSAT(i) == 0) cycle
@@ -263,37 +262,11 @@ subroutine pure_component_residuals(FCION, numExp)
         ! Objective function: vapor pressure (+ density if IOBJSAT = 81)
         write(6,'("Point ",I3," of component",I3)') j, i
         call load_component(i, WDC, WTEMPCRIT, WPRCRIT, NUW, ONUASOCW)
-        if (model /= 1) then
-          ! Other models: psat_pure (module saturation) and THERMO
-          call pure_psat_thermo(i, wTemp, wPsat, wZ, HRV, HRL, iErrPSat)
+        ! psat_pure (module saturation) through THERMO, for any model
+        if (model == 1 .and. bad_temperature(wTemp, 1, NG)) then
+          iErrPSat = -1
         else
-          call paraGC(wTemp, 1, NG, NST, 1)
-          iGP = 1
-          iGz = 0       ! could use the result of the dc fit...
-          iErrPSat = 0
-          iComp = 1
-          if (bad_temperature(wTemp, 1, NG)) then
-            iErrPSat = -1
-          elseif (wPsat > 1E-10) then
-            ! Standard vapor pressure calculation
-            call PSAT(wTemp, wPsat, wZ, 1, NG, NST, iComp, iGP, iGz, iErrPSat)
-          else
-            ! psat(T) = phiL(T)*(1 atm)
-            feed(1) = 1
-            feed(2:NCMgca) = 0
-            wPsat = 1
-            call GCEOS(1, NG, NST, 1, 0, wTemp, wPsat, feed, lnPhi, dLnPhi, dLnPhiT, dLnPhiP, wZ(2), 0, 1, iErr)
-            wPsat = dexp(lnPhi(1))
-            wZ(1) = 1
-            wZ(2) = wZ(2)*wPsat
-          endif
-          if (iErrPSat >= 0) then
-            ! Residual enthalpies of vapor and liquid, for the vaporization enthalpy
-            feed(1) = 1
-            feed(2:NCMgca) = 0
-            call NTLPY(1, NG, NST, wTemp, wPsat, feed, HRV, wZ(1), -1, -1, iErr)
-            call NTLPY(1, NG, NST, wTemp, wPsat, feed, HRL, wZ(2), 1, 1, iErr)
-          endif
+          call pure_psat_thermo(i, wTemp, wPsat, wZ, HRV, HRL, iErrPSat)
         endif
         ! P of the liquid, for the Z of the solid (below)
         pLiq = wPsat
@@ -303,7 +276,7 @@ subroutine pure_component_residuals(FCION, numExp)
           TR = (Tfu(i)/wTemp - 1)
           Yu = -DHfu(i)/Rgas_SI/Tfu(i) * TR
           DHSL = DHfu(i)
-          wZ(2) = wZ(2) - wPsat*DVfu(i)/82.05/wTemp
+          wZ(2) = wZ(2) - wPsat*DVfu(i)/82.05/wTemp    ! Z of the solid at the liquid psat
           if (DCpfu(i) > 0) then
             ! Change in heat capacity
             Yu = Yu + DCpfu(i)/Rgas_SI * (TR + dlog(wTemp/Tfu(i)))
@@ -323,8 +296,7 @@ subroutine pure_component_residuals(FCION, numExp)
           ! Z and molar volume (cm3/mol) of the condensed phase. Below Tfus,
           ! wZ(2) is the Z of the solid at the vapor pressure of the
           ! subcooled liquid; with v_S constant, at the sublimation pressure
-          ! it is Z2 = Z1 P2/P1 (until 2026-11-27, Z1 was used). wZ is not
-          ! changed: PSAT of the GCA starts from it at the next point.
+          ! it is Z2 = Z1 P2/P1 (until 2026-11-27, Z1 was used).
           zCond = wZ(2)*wPsat/pLiq
           vCond = zCond*82.05D0*wTemp/wPsat
         endif
@@ -388,7 +360,7 @@ endsubroutine load_component
 !--------------------------------------------------------------------------------------------------------------------------
 !
 !  Vapor pressure of component i (alone in the model) at T, with psat_pure
-!  (module saturation) for models other than the GCA: P (inout: initial
+!  (module saturation), for any model (GCA since 2026-11-27): P (inout: initial
 !  guess, the experimental value; result in atm), Z of vapor and liquid, and
 !  enthalpies of vapor and liquid (atm cm3/mol; with the same ideal-gas
 !  part, so that their difference is the vaporization enthalpy).
@@ -404,10 +376,14 @@ subroutine pure_psat_thermo(i, T, P, Z, HV, HL, iErr)
 
   integer, parameter :: NCMt = 30           ! as thermopack
   double precision :: Tc, Vc, xn(NCMt), lnPhi(NCMt), dLPhi(NCMt,NCMt), dLPhiT(NCMt), dLPhiP(NCMt), dHn(NCMt)
-  double precision :: Cp, B, Zw
+  double precision :: Cp, B, Zw, ZwL
   integer :: info, nIt, ic
 
-  call rkpr_critical(i, Tc, Vc)
+  ! Critical point of the model, to classify a single root: RK-PR. THERMO of
+  ! the GCA tells when the requested phase does not exist (ic = -1).
+  Tc = 0
+  Vc = 0
+  if (model == 4) call rkpr_critical(i, Tc, Vc)
   if (.not. (P > 0)) P = 1D0
   call psat_pure(1, 1, T, P, Tc, Vc, info, Z, nIt)
   HV = 0
@@ -417,10 +393,14 @@ subroutine pure_psat_thermo(i, T, P, Z, HV, HL, iErr)
   iErr = 0
   xn = 0
   xn(1) = 1
-  Zw = Z(1)
-  call THERMO(model, 1, -1, 2, 1, T, P, xn, Zw, lnPhi, dLPhi, dLPhiT, dLPhiP, HV, dHn, Cp, B, ic)
-  Zw = Z(2)
-  call THERMO(model, 1, 1, 2, 1, T, P, xn, Zw, lnPhi, dLPhi, dLPhiT, dLPhiP, HL, dHn, Cp, B, ic)
+  ! Vapor without initial guess and liquid from its Z at the solution: near
+  ! the critical point, ZMAX of the GCA started from the Z of the vapor can
+  ! end at the liquid root (seen for water at 645 K), and without a guess
+  ! the liquid search can end at the vapor root.
+  Zw = 0
+  call THERMO(model, 1, -1, 2, 0, T, P, xn, Zw, lnPhi, dLPhi, dLPhiT, dLPhiP, HV, dHn, Cp, B, ic)
+  ZwL = Z(2)
+  call THERMO(model, 1, 1, 2, 1, T, P, xn, ZwL, lnPhi, dLPhi, dLPhiT, dLPhiP, HL, dHn, Cp, B, ic)
 endsubroutine pure_psat_thermo
 
 !--------------------------------------------------------------------------------------------------------------------------
@@ -771,12 +751,11 @@ subroutine excess_property_residuals(ks, FCION, numExp)
     feed(2) = 1D0 - feed(1)
     if (feed(2) < 0.D0) feed(2) = 1D-20
     write(*,'("  Point No. ",I2)') i
-    ! GCXS does not set iErrEx (its error exits are commented out)
     iErrEx = 0
     if (bad_temperature(Temp, 2, NG)) then
       iErrEx = 1
     else
-      call GCXS(IFL(ks), NG, NST, Temp, Press, feed(:NCMgca), prop_E_calc(n), zLiCalc(n), iErrEx)
+      call excess_property(IFL(ks), Temp, Press, feed(:2), prop_E_calc(n), zLiCalc(n), iErrEx)
     endif
     if (iErrEx == 0) then
       if (prop_E_exp(n) /= 0D0) then
@@ -905,8 +884,8 @@ subroutine activity_coefficient_residuals(ks, NCw, FCION, numExp)
   double precision, intent(inout) :: FCION(*)
   integer, intent(inout) :: numExp
 
-  double precision :: feed(NCMgca), lnGamma(NCMgca), dlnGammadT(NCMgca), Temp, Press
-  integer :: i, n, io, nFailure, iTyp, iGz, jTemp
+  double precision :: feed(NCMgca), lnGamma(NCMgca), Temp, Press
+  integer :: i, n, io, nFailure
 
   nFailure = NOBS(ks)
   STDVA(ks) = 0D0
@@ -928,9 +907,6 @@ subroutine activity_coefficient_residuals(ks, NCw, FCION, numExp)
       if (feed(io) <= 2.E-16) feed(io) = 2E-16
     enddo
     write(6,*) "OBS=", NOBS(ks)
-    iTyp = 1
-    iGz = 0
-    jTemp = 0
     if (bad_temperature(Temp, NCw, NG)) then
       ! Not calculated: g(T) <= 0
       nFailure = nFailure - 1
@@ -946,8 +922,7 @@ subroutine activity_coefficient_residuals(ks, NCw, FCION, numExp)
       FCION(n) = PENALIZ
       nFailed = nFailed + 1
     else
-      call paraGC(Temp, NCw, NG, NST, jTemp)
-      call GAMMA(NCw, NG, NST, iTyp, iGz, jTemp, feed(:NCMgca), Temp, Press, lnGamma, dlnGammadT, zLiCalc(n))
+      call ln_gamma(NCw, Temp, Press, feed(:NCw), 1, lnGamma(:NCw), zLiCalc(n))
 
       rGamCalc1(n) = dexp(lnGamma(1))
       rGamCalc2(n) = dexp(lnGamma(2))

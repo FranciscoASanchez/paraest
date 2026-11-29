@@ -850,11 +850,13 @@ ENDsubroutine read_input
 !
 !------------------------------------------------------------------------------------------------------------------------------------
 !
-  ! Models other than the GCA (model 1): data whose calculation still uses
-  ! routines of the GCA package stop the program.
+  ! Models other than the GCA (model 1): pure-component data of a type not
+  ! calculated through THERMO stop the program. All the mixture data types
+  ! go through THERMO since 2026-11-27 (bubble_solver 'gcadb' is checked in
+  ! the main program).
 !
 subroutine check_model_support()
-  use fit_data, only: NC, NSAT, IOBJSAT, IGLE, IHEN
+  use fit_data, only: NC, NSAT, IOBJSAT
   implicit none
   integer :: i
   logical :: bad
@@ -863,12 +865,6 @@ subroutine check_model_support()
   do i = 1, NC
     if (NSAT(i) > 0 .and. IOBJSAT(i) /= 50 .and. IOBJSAT(i) < 80) then
       write(*,'(A,I0,A)') ' ERROR: component ', i, ': with this model, pure-component data only with IOBJSAT = 50 or >= 80'
-      bad = .true.
-    endif
-  enddo
-  do i = 1, IGLE
-    if (IHEN(i) == 1 .or. IHEN(i) == 3 .or. IHEN(i) == 5) then
-      write(*,'(A,I0,A,I0,A)') ' ERROR: data set ', i, ': IHEN = ', IHEN(i), ' is available only with the GCA (model 1)'
       bad = .true.
     endif
   enddo

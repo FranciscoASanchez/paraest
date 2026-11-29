@@ -36,3 +36,37 @@ subroutine ln_phi(nc, ng, nst, T, P, x, phase, lnPhi, Z, ier)
   ier = 0
   if (ic /= 1) ier = 1
 endsubroutine ln_phi
+
+!--------------------------------------------------------------------------------------------------------------------------
+!
+!  Logarithm of the activity coefficients of a liquid (phase = 1) or vapor
+!  (-1) of composition x at T, P: ln gamma_i = ln phi_i(x) - ln phi_i(pure i),
+!  the pure components at the same T, P and phase type (other mole numbers
+!  1e-20), as routine GAMMA of the GCA package, through THERMO (any model).
+!  Z: that of the mixture.
+!
+subroutine ln_gamma(nc, T, P, x, phase, lnGamma, Z)
+  use thermo_model, only: model
+  implicit none
+  integer, intent(in) :: nc, phase
+  double precision, intent(in) :: T, P, x(nc)
+  double precision, intent(out) :: lnGamma(nc), Z
+
+  integer, parameter :: NCM = 30          ! must match thermopack
+  double precision :: xn(NCM), phi(NCM), dLPhi(NCM,NCM), dLPhiT(NCM), dLPhiP(NCM), dHn(NCM), H, Cp, B, Zpure
+  integer :: i, ic
+
+  xn = 0D0
+  xn(:nc) = x
+  Z = 0D0
+  call THERMO(model, nc, phase, 1, 0, T, P, xn, Z, phi, dLPhi, dLPhiT, dLPhiP, H, dHn, Cp, B, ic)
+  lnGamma = phi(:nc)
+  do i = 1, nc
+    xn = 0D0
+    xn(:nc) = 1D-20
+    xn(i) = 1D0
+    Zpure = 0D0
+    call THERMO(model, nc, phase, 1, 0, T, P, xn, Zpure, phi, dLPhi, dLPhiT, dLPhiP, H, dHn, Cp, B, ic)
+    lnGamma(i) = lnGamma(i) - phi(i)
+  enddo
+endsubroutine ln_gamma

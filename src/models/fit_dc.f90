@@ -1,12 +1,19 @@
 !--------------------------------------------------------------------------------------------------------------------------
 !
 !  Fits the critical diameter of component ic so that the GCA-EoS reproduces
-!  exactly (|P - pFit| < 1e-8) the vapor pressure pFit at temperature T.
+!  exactly (|P/pFit - 1| < 1e-10) the vapor pressure pFit at temperature T.
 !
-!  The Newton loop is the one in PARMOL (GCA-v1.13.6.2), with two changes:
+!  The Newton loop is the one in PARMOL (GCA-v1.13.6.2), with these changes:
 !    - it works on the whole mixture, calling PSAT with IC = ic, instead of
 !      moving the component to position 1 (tested: same result, same speed);
-!    - it has an iteration limit and returns ier instead of stopping.
+!    - it has an iteration limit and returns ier instead of stopping;
+!    - relative tolerance 1e-10 (until 2026-11-27, 1e-8 atm absolute: 8e-6
+!      relative at 1.3e-3 atm). The last Newton step was then up to 1e-5 of
+!      d, and the number of iterations changes between neighboring
+!      parameters: dc jumped ~1e-9 between nearby evaluations of the
+!      objective function, noise in the derivatives of Levenberg-Marquardt.
+!      With 1e-10 the last step is ~1e-11 of d. At the iteration limit, a
+!      residual below 1e-7 is accepted (dc is not reset to its start).
 !
 !  The model must already be loaded (PARGR and PARMOL, or fakePARGR and
 !  fakePARMOL in paraest) with nc components.
@@ -30,7 +37,7 @@ subroutine fit_dc(ic, nc, ng, nst, T, pFit, dcFit, ier)
 
   integer, parameter :: NCM = 30          ! must match the GCA package
   integer, parameter :: maxIter = 100
-  double precision, parameter :: tol = 1D-8, dd = 1D-4
+  double precision, parameter :: tol = 1D-10, tolLimit = 1D-7, dd = 1D-4
 
   double precision :: DC, D, DT, HA, HB, TC, PC
   COMMON/MOL/DC(NCM),D(NCM),DT(NCM),HA(NCM),HB(NCM)
@@ -52,7 +59,9 @@ subroutine fit_dc(ic, nc, ng, nst, T, pFit, dcFit, ier)
   do while (fCrt >= tol)
     iter = iter + 1
     if (iter > maxIter) then
+      if (fCrt < tolLimit) exit
       ier = 1
+      DC(ic) = dcFit
       return
     endif
     D1 = D(ic)
@@ -64,7 +73,7 @@ subroutine fit_dc(ic, nc, ng, nst, T, pFit, dcFit, ier)
     endif
     if (iter == 3) IGZ = 5
     F1 = P1 - pFit
-    fCrt = dabs(F1)
+    fCrt = dabs(F1)/pFit
     ! Numerical derivative with respect to d
     P2 = P1
     D(ic) = D1 + dd

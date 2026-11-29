@@ -38,12 +38,16 @@ of thermopack reads for it, as in the flash programs:
   Then, for any model, the melting block (below).
 
 With RK-PR only data calculated through THERMO can be used: pure-component
-isofugacity (IOBJSAT = 50) and vapor pressure (IOBJSAT 80, 81 with liquid
-density), phase equilibrium (IHEN = 0; bubble points with the 'tpf' solver)
-and solid solubility (IHEN = 2). Other data stop the program.
+isofugacity (IOBJSAT = 50) and vapor pressure (IOBJSAT 80, 81 with molar
+volume), and all the mixture data (IHEN = 0, 1, 2, 3, 5; bubble points with
+the 'tpf' solver). Excess properties (src/equilibrium/excess_properties.f90,
+in place of GCXS), critical points and activity coefficients (ln_gamma in
+src/models/fugacity.f90, in place of GAMMA of the GCA package) go through
+THERMO since 2026-11-27.
 The vapor pressure is calculated by psat_pure (src/equilibrium/saturation.f90,
 from GCA-cape-open, with THERMO in place of lnphi_TP); the experimental
-value is the initial guess. The GCA still uses its PSAT.
+value is the initial guess. Since 2026-11-27 also for the GCA (PSAT of the
+GCA package is still used by the fit of dc).
 Example: tests/cases/meoh-water-rkpr-psat (k of water fitted to its vapor
 pressure, with the methanol + water data of meoh-water-rkpr).
 
