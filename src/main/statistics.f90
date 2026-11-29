@@ -4,7 +4,10 @@
 !
 !  All of them take the experimental and calculated vectors and the number of
 !  points N. Points that did not converge (calculated value zero) are left
-!  out of the average: if none is left, they return 0.
+!  out of the average: if none is left, they return 0. The tests are on the
+!  absolute value: excess properties are often negative (until 2026-11-29,
+!  AAD and ASD left out every negative calculated value, and RSD every
+!  negative experimental one).
 !
 !--------------------------------------------------------------------------------------------------------------------------
 module statistics
@@ -26,7 +29,7 @@ double precision function AAD(Xexp, Xcalc, N)
   AAD = 0D0
   nReal = 0
   do i = 1, N
-    if (Xcalc(i) > 1D-20) then
+    if (dabs(Xcalc(i)) > 1D-20) then
       AAD = AAD + dabs(Xexp(i) - Xcalc(i))
       nReal = nReal + 1
     endif
@@ -67,7 +70,7 @@ double precision function ASD(Xexp, Xcalc, N)
   ASD = 0D0
   nReal = 0
   do i = 1, N
-    if (Xcalc(i) > 1D-20) then
+    if (dabs(Xcalc(i)) > 1D-20) then
       ASD = ASD + (Xexp(i) - Xcalc(i))**2
       nReal = nReal + 1
     endif
@@ -88,7 +91,7 @@ double precision function RSD(Xexp, Xcalc, N)
   RSD = 0D0
   nReal = 0
   do i = 1, N
-    if (Xexp(i) > 1D-20) then
+    if (dabs(Xexp(i)) > 1D-20) then
       RSD = RSD + (1D0 - Xcalc(i)/Xexp(i))**2
       nReal = nReal + 1
     endif

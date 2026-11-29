@@ -107,7 +107,13 @@ format of those of the GCA:
     T*           0.1 min(Tc_i, Tc_j) to 2 max(Tc_i, Tc_j); PSO 0.5-2 times
                  min(Tc_i, Tc_j)
   An initial value outside its bounds widens them (with a warning).
-  Example: tests/cases/meoh-water-rkpr-fit.
+  Example: tests/cases/meoh-water-rkpr-fit; tests/cases/meoh-water-rkpr-fit-ve
+  fits the same VLE together with excess volumes of Yokoyama and Uematsu
+  (2003): only the sets at the lowest pressure of each isotherm (320 K and
+  1 atm, 400 K and 15 atm) have weight; those at 200 and 2000 atm are a
+  validation. V^E bounds l_ij: fitted to VLE alone, l = 0.110 and V^E is
+  90-600% off; with V^E, l = 0.045 (V^E within 8-16% at low pressure, ARD(P)
+  of the VLE from 0.6-0.7% to 2.1-2.9%).
 
 Files in the earlier format are converted with
     tools/convert_input.py --model file.dat new.dat
