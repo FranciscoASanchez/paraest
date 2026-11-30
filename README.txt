@@ -122,15 +122,17 @@ format of those of the GCA:
     T*           0.1 min(Tc_i, Tc_j) to 2 max(Tc_i, Tc_j); PSO 0.5-2 times
                  min(Tc_i, Tc_j)
   An initial value outside its bounds widens them (with a warning).
-  Example: tests/cases/meoh-water-rkpr-fit; tests/cases/meoh-water-rkpr-fit-vehe
+  Example: tests/cases/meoh-water-rkpr-fit (k_ij(T) and l_ij; delta1 as read:
+  delta1 is a pure-component parameter, fitted with the pure data as in
+  rkpr-pure-fit; until 2026-11-30 this case also fitted delta1 of MeOH;
+  ARD(P) 1.3-1.5%); tests/cases/meoh-water-rkpr-fit-vehe
   fits the same VLE together with excess volumes and enthalpies (since
   2026-11-30; the case was meoh-water-rkpr-fit-ve, VLE + V^E only):
   - V^E of Yokoyama and Uematsu (2003): only the sets at the lowest pressure
     of each isotherm (320 K and 1 atm, 400 K and 15 atm) have weight; those
-    at 200 and 2000 atm are a validation. V^E bounds l_ij: fitted to VLE
-    alone, l = 0.110 and V^E is 90-600% off; with V^E (no H^E), l = 0.045
-    (V^E within 8-16% at low pressure, ARD(P) of the VLE from 0.6-0.7% to
-    2.1-2.9%).
+    at 200 and 2000 atm are a validation. V^E bounds l_ij (with delta1 of
+    MeOH fitted too, before 2026-11-30: l = 0.110 and V^E 90-600% off
+    fitted to the VLE alone; l = 0.045 with V^E).
   - H^E (sheet hE of "MeOH + H2O v^E y h^E.ods", PROSCIBA 2023) of Katayama
     (Kagaku Kogaku 26, 1962, 361; 278-323 K, 1 atm) and Simonson, Bradley
     and Busey (J. Chem. Thermodyn. 19, 1987, 479; 298-523 K, up to 40 MPa).
@@ -151,7 +153,8 @@ format of those of the GCA:
     k' = -1, T* = 51 K, with worse VLE and H^E than with 0.1. Initial
     values k' = 0 and T* = 300 K: from k' = 0.05, T* = 400 K the RK-PR fit
     ended elsewhere with each compiler (IER 39 with ifx).
-    Results (k_ij(T) and l_ij): ARD(P) of the VLE 0.7-0.8% (RK-PR),
+    Results (k_ij(T) and l_ij): ARD(P) of the VLE 2.2-2.3% (RK-PR; V^E at
+    low pressure 11-29%),
     1.2-2.5% (SRK), 0.4-1.2% (PR); H^E at room temperature 11-15% with the
     three; the H^E at high T and P (validation) and V^E are worse (V^E of
     SRK and PR 90-830%).

@@ -92,11 +92,10 @@ MeOH(1) + H2O(2), 333.15 K, Kurihara et al., J. Chem. Eng. Data 40 (1995) 679-68
 333.15  0.706607  0.7530  0.9039  1.0  1.0
 333.15  0.718796  0.7776  0.9141  1.0  1.0
 
-0 0 1 0 1 1    ! NTc NPc Ndelta Nk Nkij Nlij
-1    ! delta1 of CH3OH
+0 0 0 0 1 1    ! NTc NPc Ndelta Nk Nkij Nlij (delta1 as read)
 1 2    ! k_ij
 2    ! T dependence: k_inf, k', T*
 0    ! identical
 2 1    ! l_ij (same pair as 1 2: symmetric)
 0    ! identical
-0  -0.08  0.05  400  0.02    ! delta1 (0: as read), k_inf, k', T*, l
+-0.08  0.05  400  0.02    ! k_inf, k', T*, l
