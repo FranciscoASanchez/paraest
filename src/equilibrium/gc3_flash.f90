@@ -9,6 +9,10 @@
 !	  - no GCTHREE.DAT, datter.dat or Compres.dat; GCTHREE.SAL on unit 33.
 !	  - model from module thermo_model; no solid phases (solidPhase = 0).
 !	  - INDATA does not call ReadParameters (paraest has loaded the model).
+!	  - SRK: with a cubic (model /= 1) and negative amounts (reference
+!	    phase of NTOPI after a step of DSUB), THERMO is called with -n.
+!	  - indF(:NFM) = 0 at the start (indF(:NF) took NF of the previous
+!	    call, 5 after a failed one: out of bounds).
 !	The other routines are those of the original.
 !
 !
@@ -146,7 +150,7 @@
 	P = PRES
 !260	READ(5,*)(Z(I),I=1,N),T,P
 	suma = 0
-	indF(:NF) = 0	!restart
+	indF(:NFM) = 0	!restart (paraest: NF of the previous call may be 5)
 	do  i = 1, N
 
 !	  Zero mole fraction not permitted (log-terms)
@@ -936,7 +940,7 @@
 	                            
 	integer                     :: calc
 	                            
-	real(8), dimension(NCM)     :: X, FUGT, FUG, FUGP, DH_N
+	real(8), dimension(NCM)     :: X, FUGT, FUG, FUGP, DH_N, xPos
 	real(8), dimension(NCM,NCM) :: FUGX
 	COMMON /STYR2/                 model, N, NDER, NTEMP
 ! 	COMMON /OLDZ/                  ZOLD1,ZOLD2
@@ -962,7 +966,13 @@
 	endif	  
 ! 	TCR=DABS(TOLD-T)
 	IGZ=0
-	call THERMO (model, N, mTyp, calc, iGz, T, P, x, Z, FUG, FUGX, FUGT, FUGP, H, DH_N, Cp, B, ic)	
+	if (model /= 1 .and. all(x(:N) <= 0D0) .and. any(x(:N) < 0D0)) then	! paraest: negative amounts
+	  xPos(:N) = -x(:N)
+	  call THERMO (model, N, mTyp, calc, iGz, T, P, xPos, Z, FUG, FUGX, FUGT, FUGP, H, DH_N, Cp, B, ic)
+	  FUGX(:N,:N) = -FUGX(:N,:N)
+	else
+	  call THERMO (model, N, mTyp, calc, iGz, T, P, x, Z, FUG, FUGX, FUGT, FUGP, H, DH_N, Cp, B, ic)
+	endif
 	
 	RETURN
 

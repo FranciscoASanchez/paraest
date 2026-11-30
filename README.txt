@@ -22,12 +22,12 @@ The line after the weights is "NC NSIG" (before: "NC NG NGA NSIG"). After
 the vapor-pressure data comes the model, followed by what ReadParameters
 of thermopack reads for it, as in the flash programs:
 
-    model                               1: GCA, 4: RK-PR
+    model                               1: GCA, 2: SRK, 3: PR, 4: RK-PR
   model 1:
     NG  NGA
     (PARGR block, below)
     (PARMOL block, below)
-  model 4: what readcomp of RKPR reads:
+  models 2, 3, 4: what readcomp of RKPR reads:
     NComb  Tdep                         0: van der Waals; Tdep 1: k(T)
     name  j                             for each component; j = 0: next line
     Tc Pc omega vc Zrat  (j = 0)          is Tc/K Pc/bar omega vc/(L/mol)
@@ -37,7 +37,22 @@ of thermopack reads for it, as in the flash programs:
     i j l_ij k_ij k'_ij T*_ij           NownIJ lines (Tdep = 0: i j l_ij k_ij)
   Then, for any model, the melting block (below).
 
-With RK-PR only data calculated through THERMO can be used: pure-component
+SRK and PR (models 2 and 3, since 2026-11-29) are the RK-PR package with
+delta1 fixed (1 and 1 + sqrt(2), whatever the input line says) and Soave's
+alpha function, a(T) = ac [1 + k (1 - sqrt(Tr))]^2, in place of RK-PR's
+a(T) = ac [3/(2 + Tr)]^k. With input j = 0, k = m(omega): 0.48 + 1.574 w -
+0.176 w^2 (SRK) or 0.37464 + 1.54226 w - 0.26992 w^2 (PR, 1976), as in the
+cubic package CEOS; vc and Zrat are not used. With j = 1, k is m. Everything
+else (data, fitted parameters, options) is as for RK-PR, except that delta1
+is not a fitted parameter (the list starts "NTc NPc Nk Nkij Nlij"). The
+changes to the RK-PR package and thermopack are made by tools/port_rkpr.py.
+Examples: tests/cases/meoh-water-srk (predictions with the SRK parameters of
+GPECIN.MeOH + H2O SRK.txt, PROSCIBA 2023; methanol read with j = 0) and
+tests/cases/meoh-water-pr-fit (PR: k of water, k_ij and l_ij fitted to the
+vapor pressure of water and the VLE). The vapor pressures agree with an
+independent calculation (Python) to all printed digits.
+
+With the cubics (SRK, PR, RK-PR) only data calculated through THERMO can be used: pure-component
 isofugacity (IOBJSAT = 50) and vapor pressure (IOBJSAT 80, 81 with molar
 volume), and all the mixture data (IHEN = 0, 1, 2, 3, 5; bubble points with
 the 'tpf' solver). Excess properties (src/equilibrium/excess_properties.f90,
@@ -71,7 +86,7 @@ k are not determined: Pc ends at its bound.
 RK-PR fitted parameters (since 2026-11-27): after the data sets, in the
 format of those of the GCA:
 
-    NTc NPc Ndelta Nk Nkij Nlij
+    NTc NPc Ndelta Nk Nkij Nlij         (SRK, PR: NTc NPc Nk Nkij Nlij)
     components whose Tc is fitted       (only if NTc > 0; the same, one line
     ... Pc, delta1, k                    each, for Pc, delta1 and k)
     i j  i j ...                        pairs of k_ij               } only if
@@ -107,13 +122,54 @@ format of those of the GCA:
     T*           0.1 min(Tc_i, Tc_j) to 2 max(Tc_i, Tc_j); PSO 0.5-2 times
                  min(Tc_i, Tc_j)
   An initial value outside its bounds widens them (with a warning).
-  Example: tests/cases/meoh-water-rkpr-fit; tests/cases/meoh-water-rkpr-fit-ve
-  fits the same VLE together with excess volumes of Yokoyama and Uematsu
-  (2003): only the sets at the lowest pressure of each isotherm (320 K and
-  1 atm, 400 K and 15 atm) have weight; those at 200 and 2000 atm are a
-  validation. V^E bounds l_ij: fitted to VLE alone, l = 0.110 and V^E is
-  90-600% off; with V^E, l = 0.045 (V^E within 8-16% at low pressure, ARD(P)
-  of the VLE from 0.6-0.7% to 2.1-2.9%).
+  Example: tests/cases/meoh-water-rkpr-fit; tests/cases/meoh-water-rkpr-fit-vehe
+  fits the same VLE together with excess volumes and enthalpies (since
+  2026-11-30; the case was meoh-water-rkpr-fit-ve, VLE + V^E only):
+  - V^E of Yokoyama and Uematsu (2003): only the sets at the lowest pressure
+    of each isotherm (320 K and 1 atm, 400 K and 15 atm) have weight; those
+    at 200 and 2000 atm are a validation. V^E bounds l_ij: fitted to VLE
+    alone, l = 0.110 and V^E is 90-600% off; with V^E (no H^E), l = 0.045
+    (V^E within 8-16% at low pressure, ARD(P) of the VLE from 0.6-0.7% to
+    2.1-2.9%).
+  - H^E (sheet hE of "MeOH + H2O v^E y h^E.ods", PROSCIBA 2023) of Katayama
+    (Kagaku Kogaku 26, 1962, 361; 278-323 K, 1 atm) and Simonson, Bradley
+    and Busey (J. Chem. Thermodyn. 19, 1987, 479; 298-523 K, up to 40 MPa).
+    Weight only at room temperature (293.15 K of Katayama, 298.15 K and
+    1 atm of Simonson), with the weights of the sheet; the rest is a
+    validation. Two transcription errors of the sheet are corrected here
+    (checked against the table of the paper copied in the same sheet):
+    298.15 K and 40 MPa had the V^E column instead of H^E, and the second
+    block at 523.15 K is at 40 MPa, not 20 MPa. The set at 423.15 K and
+    0.7 MPa is left out: in the paper that column is at the saturation
+    pressure of each mixture, and at 0.7 MPa the mixtures with x(MeOH) >=
+    0.2 are vapor in the model (H^E of 4000-30000 J/mol).
+    Global weights (lines 1-5 of paraest.dat) of these cases and of the
+    CO2 + H2O cases: W1 (vapor pressure) 2.5; W2 (P) 1, W3 (T) 3, W4-W7
+    (y, x, ternary x and y) 0.3; W11 (V^E) 0.01; W12 (H^E) 0.1 (CO2 + H2O:
+    0.03). The phase equilibrium carries the fit; the excess properties
+    only need to be qualitative. With W12 = 0.03 the three cubics ended at
+    k' = -1, T* = 51 K, with worse VLE and H^E than with 0.1. Initial
+    values k' = 0 and T* = 300 K: from k' = 0.05, T* = 400 K the RK-PR fit
+    ended elsewhere with each compiler (IER 39 with ifx).
+    Results (k_ij(T) and l_ij): ARD(P) of the VLE 0.7-0.8% (RK-PR),
+    1.2-2.5% (SRK), 0.4-1.2% (PR); H^E at room temperature 11-15% with the
+    three; the H^E at high T and P (validation) and V^E are worse (V^E of
+    SRK and PR 90-830%).
+  CO2 + H2O (since 2026-11-30; data of the user's file
+  "CO2nuevo+H2O.paraest.entrada nueva.txt": VLE to 1500 atm, H^E of Chen et
+  al. 1992, V^E of Seitz and Blencoe 1999 and critical points; of the two
+  copies of the H^E set of Chen et al., the one with the rows out of order
+  is left out; at 523.15 K the weight of y is 0, as in the file: the CO2-
+  rich phase data of Todheide and Franck (1963) and Takenouchi and Kennedy
+  (1964) disagree there):
+  tests/cases/co2-water-gca-fit (GCA; initial values: the final ones of the
+  fit of the older input, VLE only; from the initial values of the file the
+  fit stops with IER 39 after 2 iterations): SSQ 0.77, ARD(x) 1-22%. And
+  co2-water-rkpr-fit, -srk-fit, -pr-fit (CO2 of GPECIN.CO2 + H2O RK-PR.txt
+  and GPECIN.CO2+MeOH SRK/PR.txt, water as in MeOH + H2O; k_ij(T) and
+  l_ij; k' ends near its bound -1). With the quadratic mixing rules the
+  cubics are far from the GCA (ARD(x) of the VLE 6-42%, SSQ 11-14); the
+  fits are ill-conditioned (IER 39; with gfortran SSQ within 4%).
 
 Files in the earlier format are converted with
     tools/convert_input.py --model file.dat new.dat
@@ -282,6 +338,10 @@ Layout
                        gc3_flash.f90, gcsle.f90: made from GC3 and GCSLE by
                        tools/port_gc3.py and tools/port_gcsle.py
     src/models/rkpr.f90, thermopack.f90: made by tools/port_rkpr.py
+    (both scripts list in the header of the generated file what they change;
+    among them, bugs of the originals found with the cubics: DELTAnder used
+    the whole composition arrays, VCALC screened up to V = Inf, GC3 called
+    the model with negative amounts and reset indF beyond its bounds)
     (to update one of these, run its script with the new version of the
     original; do not edit the generated file)
     tests/             regression tests and reference outputs

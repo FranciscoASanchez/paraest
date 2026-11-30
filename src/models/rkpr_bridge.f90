@@ -1,6 +1,9 @@
 !--------------------------------------------------------------------------------------------------------------------------
 !
-!  Module rkpr_bridge: link between paraest and the RK-PR package (rkpr.f90).
+!  Module rkpr_bridge: link between paraest and the RK-PR package (rkpr.f90),
+!  which also gives SRK (model 2) and PR (model 3): delta1 fixed at 1 and
+!  1 + sqrt(2), and Soave's alpha function, whose k is m(omega). For them,
+!  delta1 is not a fitted parameter.
 !
 !  readcomp reads the parameters of all the components of paraest.dat and
 !  leaves them in the package's COMMON blocks. load_from_readcomp keeps a
@@ -20,6 +23,7 @@
 !--------------------------------------------------------------------------------------------------------------------------
 module rkpr_bridge
   use dimensions, only: NPTIPOM, NIDM
+  use thermo_model, only: model
   implicit none
   private
   public :: load_from_readcomp, rkpr_select, write_rkpr_params
@@ -178,8 +182,8 @@ subroutine write_rkpr_params(u)
   integer, intent(in) :: u
   integer :: i, j
 
-  write(u,'(/,X,"RK-PR parameters",/,/,3X,"Compound",5X,"Tc/K",6X,"Pc/bar",4X,"omega",3X, &
-    & "ac/(bar L2/mol2)",3X,"b/(L/mol)",5X,"delta1",6X,"k")')
+  write(u,'(/,X,A," parameters",/,/,3X,"Compound",5X,"Tc/K",6X,"Pc/bar",4X,"omega",3X, &
+    & "ac/(bar L2/mol2)",3X,"b/(L/mol)",5X,"delta1",6X,"k")') trim(model_name())
   do i = 1, nSys
     write(u,'(3X,A10,X,F8.2,2X,F9.4,2X,F7.4,2X,G15.8,2X,G13.6,2X,F9.5,2X,F9.5)') sysName(i), sysTc(i), &
       sysPc(i)*Rgas/Rgas2*1D3, sysOm(i), sysAc(i)/(Rgas2/Rgas*1D3), sysB(i)/1D3, sysDel1(i), sysK(i)
@@ -198,7 +202,7 @@ endsubroutine write_rkpr_params
 !  Reads from unit u the fitted parameters, in the format of those of the
 !  GCA (after the data sets):
 !
-!    NTc NPc Ndelta Nk Nkij Nlij
+!    NTc NPc Ndelta Nk Nkij Nlij              (SRK, PR: NTc NPc Nk Nkij Nlij)
 !    components whose Tc is fitted            (if NTc > 0; the same for
 !    ... Pc, delta1, k                          Pc, delta1 and k)
 !    i j  i j ...                             pairs of k_ij(inf)  } if
@@ -225,8 +229,15 @@ subroutine read_rkpr_fit(u, NPAR, XX, IDXX)
   integer :: i, j, k, m, n, nId
   double precision :: TcOut(NCM), PcOut(NCM)
 
-  read(u,*) nTcF, nPcF, nDelF, nKF, nKijF, nLijF
-  write(*,'(6(I2,4X),"! Tc - Pc - delta1 - k - k_ij - l_ij")') nTcF, nPcF, nDelF, nKF, nKijF, nLijF
+  if (model == 4) then
+    read(u,*) nTcF, nPcF, nDelF, nKF, nKijF, nLijF
+    write(*,'(6(I2,4X),"! Tc - Pc - delta1 - k - k_ij - l_ij")') nTcF, nPcF, nDelF, nKF, nKijF, nLijF
+  else
+    ! SRK, PR: delta1 is fixed
+    nDelF = 0
+    read(u,*) nTcF, nPcF, nKF, nKijF, nLijF
+    write(*,'(5(I2,4X),"! Tc - Pc - k - k_ij - l_ij")') nTcF, nPcF, nKF, nKijF, nLijF
+  endif
   if (any([nTcF, nPcF, nDelF, nKF, nKijF, nLijF] < 0) .or. any([nTcF, nPcF, nDelF, nKF, nKijF, nLijF] > NPTIPOM)) then
     write(*,'(A,I0)') ' ERROR: the number of fitted parameters of each type must be between 0 and ', NPTIPOM
     stop 1
@@ -600,13 +611,40 @@ subroutine critical_to_params(i)
   OmegaA = (3D0*y*y + 3D0*y*d1 + d1*d1 + d1 - 1D0)*OmegaB**2
   sysAc(i) = OmegaA*(Rgas2*sysTc(i))**2/sysPc(i)
   sysB(i) = OmegaB*Rgas2*sysTc(i)/sysPc(i)
-  Zc = y*OmegaB
-  AA = Apar(2)*Zc + Apar(1)
-  BB = Bpar(2)*Zc + Bpar(1)
-  CC = Cpar(2)*Zc + Cpar(1) - sysK(i)
-  disc = BB*BB - 4D0*AA*CC
-  if (disc >= 0D0) sysOm(i) = (-BB + sqrt(disc))/2D0/AA
+  select case (model)
+  case (2)
+    ! SRK: k = 0.48 + 1.574 omega - 0.176 omega^2
+    disc = 1.574D0**2 - 4D0*0.176D0*(sysK(i) - 0.48D0)
+    if (disc >= 0D0) sysOm(i) = (1.574D0 - sqrt(disc))/(2D0*0.176D0)
+  case (3)
+    ! PR (1976): k = 0.37464 + 1.54226 omega - 0.26992 omega^2
+    disc = 1.54226D0**2 - 4D0*0.26992D0*(sysK(i) - 0.37464D0)
+    if (disc >= 0D0) sysOm(i) = (1.54226D0 - sqrt(disc))/(2D0*0.26992D0)
+  case default
+    ! RK-PR: correlation of k with omega and Zc of readcomp
+    Zc = y*OmegaB
+    AA = Apar(2)*Zc + Apar(1)
+    BB = Bpar(2)*Zc + Bpar(1)
+    CC = Cpar(2)*Zc + Cpar(1) - sysK(i)
+    disc = BB*BB - 4D0*AA*CC
+    if (disc >= 0D0) sysOm(i) = (-BB + sqrt(disc))/2D0/AA
+  endselect
 endsubroutine critical_to_params
+
+!--------------------------------------------------------------------------------------------------------------------------
+!
+!  Name of the cubic model, for the output.
+!
+character(5) function model_name()
+  select case (model)
+  case (2)
+    model_name = 'SRK'
+  case (3)
+    model_name = 'PR'
+  case default
+    model_name = 'RK-PR'
+  endselect
+endfunction model_name
 
 !--------------------------------------------------------------------------------------------------------------------------
 !

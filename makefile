@@ -131,8 +131,8 @@ $(OBJDIR)/gc3_flash.o: $(OBJDIR)/thermo_model.o
 $(DBGDIR)/gc3_flash.o: $(DBGDIR)/thermo_model.o
 $(OBJDIR)/gcsle.o $(OBJDIR)/saturation.o $(OBJDIR)/pcrit_semi_implicit.o $(OBJDIR)/excess_properties.o: $(OBJDIR)/thermo_model.o
 $(DBGDIR)/gcsle.o $(DBGDIR)/saturation.o $(DBGDIR)/pcrit_semi_implicit.o $(DBGDIR)/excess_properties.o: $(DBGDIR)/thermo_model.o
-$(OBJDIR)/rkpr_bridge.o: $(OBJDIR)/dimensions.o $(OBJDIR)/config.o $(OBJDIR)/scaling.o
-$(DBGDIR)/rkpr_bridge.o: $(DBGDIR)/dimensions.o $(DBGDIR)/config.o $(DBGDIR)/scaling.o
+$(OBJDIR)/rkpr_bridge.o: $(OBJDIR)/dimensions.o $(OBJDIR)/config.o $(OBJDIR)/scaling.o $(OBJDIR)/thermo_model.o
+$(DBGDIR)/rkpr_bridge.o: $(DBGDIR)/dimensions.o $(DBGDIR)/config.o $(DBGDIR)/scaling.o $(DBGDIR)/thermo_model.o
 RESDEPS = dimensions config fit_data gca_parameters gca_bridge rkpr_bridge thermo_model scaling utilities tpf_flash saturation
 $(OBJDIR)/residuals.o: $(call dep,$(OBJDIR),$(RESDEPS))
 $(DBGDIR)/residuals.o: $(call dep,$(DBGDIR),$(RESDEPS))

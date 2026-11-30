@@ -462,12 +462,14 @@ SUBROUTINE read_input(NSIG,NPRED,NPAR,PARM,NTEXT,XX,NCXP,IOPT)
   !   model 1, GCA:   "NG NGA", then what PARGR reads (groups: database
   !                   FOR010-FOR015 plus the user's values) and what PARMOL
   !                   reads (pure-component properties);
-  !   model 4, RK-PR: what readcomp reads.
+  !   models 2 (SRK), 3 (PR), 4 (RK-PR): what readcomp of the RK-PR package
+  !                   reads (SRK and PR: delta1 = 1 and 1 + sqrt(2), whatever
+  !                   is read, and Soave's alpha function).
   ! What they write goes to a scratch file (unit 31); write_output_header
   ! copies to paraest.out the PARGR warnings (GCA) or all of it (RK-PR).
   read(1,*) model
-  if (model /= 1 .and. model /= 4) then
-    write(*,'(A,I0,A)') ' ERROR: model ', model, ' is not available (1: GCA, 4: RK-PR)'
+  if (model < 1 .or. model > 4) then
+    write(*,'(A,I0,A)') ' ERROR: model ', model, ' is not available (1: GCA, 2: SRK, 3: PR, 4: RK-PR)'
     stop 1
   endif
   open(unit=31, status='scratch', form='formatted')
@@ -1734,7 +1736,7 @@ SUBROUTINE write_results(NTEXT)
           write(*,'("ARD(HE) = ",F10.4)')E2
         endif
 5000        format(/" AAD(ARD%) = ",F8.4," cm3/mol (, ",F8.2,"% ,)",10X," StdDev(%) = ",F8.4," cm3/mol (, ",F8.2,"% ,)")
-5001        format(/" AAD(ARD%) = ",F8.4," J/mol ,(, ",F8.2,"% ,)",10X," StdDev(%) = ",F8.4," J/mol ,(, ",F8.2,"% ,)")
+5001        format(/" AAD(ARD%) = ",F10.4," J/mol ,(, ",F8.2,"% ,)",10X," StdDev(%) = ",F10.4," J/mol ,(, ",F8.2,"% ,)")
 !
       elseif(iHen(ks).EQ.2)then
 
@@ -1763,7 +1765,7 @@ SUBROUTINE write_results(NTEXT)
         write(1,'(/, 2X, "Tc(K)", 5X, "Pc(atm)", 4X, "xcExp(", I0, ")", 8X, "Zc", 4X, "d[ln(f(", I0, "))]/dz(", I0, ")", 2X, "d2[ln(f(", I0, "))]/dz(", I0, ")2",  /)')idC(ks,1), idC(ks,1), idC(ks,1), idC(ks,1), idC(ks,1)
         do i = 1, nObs(ks)
 
-          write(1,'(F7.2, 2X, F10.5, 2X, 2(F10.8, 2X), 2(F11.8, 2x))')Texp(NCXP+1), Pexp(NCXP+1), xExp(NCXP+1),  ZliCalc(NCXP+1), fcAux(NCXP+1), fcAux2(NCXP+1)
+          write(1,'(F7.2, 2X, F10.5, 2X, 2(F10.8, 2X), 2(ES14.6, 2x))')Texp(NCXP+1), Pexp(NCXP+1), xExp(NCXP+1),  ZliCalc(NCXP+1), fcAux(NCXP+1), fcAux2(NCXP+1)
           NCXP = NCXP + 1
 
         enddo

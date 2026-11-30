@@ -99,6 +99,35 @@ gc3 = replace(gc3, "\tcall ReadParameters (inputFile, iOut, model, N)\n",
               "!\tparaest: the parameters are already loaded (ReadParameters not called)\n")
 
 # ----------------------------------------------------------------------------
+# SRK (interface to THERMO): the step of DSUB can leave the reference phase of
+# NTOPI with negative amounts of every component (n = z - other phases). The
+# GCA gives finite values; a cubic (RKPR_EoS) gives b < 0, V < 0 and
+# log(V) = NaN, which DSUB then takes or rejects depending on the compiler
+# (CO2 + H2O with SRK: NaN in every flash with gfortran, not with ifx). For
+# the cubics THERMO is called with -n: ln(phi) and Z are intensive, and
+# d ln(phi)/dn changes sign. The GCA is left as it was.
+# ----------------------------------------------------------------------------
+gc3 = replace(gc3,
+              "\tcall THERMO (model, N, mTyp, calc, iGz, T, P, x, Z, FUG, FUGX, FUGT, FUGP, H, DH_N, Cp, B, ic)\t\n",
+              "\tif (model /= 1 .and. all(x(:N) <= 0D0) .and. any(x(:N) < 0D0)) then\t! paraest: negative amounts\n"
+              "\t  xPos(:N) = -x(:N)\n"
+              "\t  call THERMO (model, N, mTyp, calc, iGz, T, P, xPos, Z, FUG, FUGX, FUGT, FUGP, H, DH_N, Cp, B, ic)\n"
+              "\t  FUGX(:N,:N) = -FUGX(:N,:N)\n"
+              "\telse\n"
+              "\t  call THERMO (model, N, mTyp, calc, iGz, T, P, x, Z, FUG, FUGX, FUGT, FUGP, H, DH_N, Cp, B, ic)\n"
+              "\tendif\n")
+gc3 = replace(gc3, "\treal(8), dimension(NCM)     :: X, FUGT, FUG, FUGP, DH_N\n",
+              "\treal(8), dimension(NCM)     :: X, FUGT, FUG, FUGP, DH_N, xPos\n")
+
+# ----------------------------------------------------------------------------
+# indF(:NF) = 0 takes NF of the previous call, which is 5 when that call ended
+# with more than 4 phases (indF has 4 elements; in COMMON /KEEP/ the next one
+# is NF itself). The 4 elements are reset instead.
+# ----------------------------------------------------------------------------
+gc3 = replace(gc3, "\tindF(:NF) = 0\t!restart\n",
+              "\tindF(:NFM) = 0\t!restart (paraest: NF of the previous call may be 5)\n")
+
+# ----------------------------------------------------------------------------
 # Checks
 # ----------------------------------------------------------------------------
 code = "\n".join(l for l in gc3.split("\n") if not l.lstrip().startswith("!"))
@@ -119,6 +148,10 @@ out.write_text(f"""!
 !	  - no GCTHREE.DAT, datter.dat or Compres.dat; GCTHREE.SAL on unit 33.
 !	  - model from module thermo_model; no solid phases (solidPhase = 0).
 !	  - INDATA does not call ReadParameters (paraest has loaded the model).
+!	  - SRK: with a cubic (model /= 1) and negative amounts (reference
+!	    phase of NTOPI after a step of DSUB), THERMO is called with -n.
+!	  - indF(:NFM) = 0 at the start (indF(:NF) took NF of the previous
+!	    call, 5 after a failed one: out of bounds).
 !	The other routines are those of the original.
 !
 """ + gc3, encoding="utf-8")

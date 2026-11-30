@@ -610,7 +610,7 @@ def convert_model(lines):
     start = R.skip_blank()
     out = list(lines)
     out[head] = '%d  %d    ! NC, NSIG' % (NC, NSIG)
-    return (out[:start] + ['1    ! model (1: GCA, 4: RK-PR)', '%d  %d    ! NG, NGA' % (NG, NGA)]
+    return (out[:start] + ['1    ! model (1: GCA, 2: SRK, 3: PR, 4: RK-PR)', '%d  %d    ! NG, NGA' % (NG, NGA)]
             + out[start:])
 
 

@@ -379,11 +379,11 @@ subroutine pure_psat_thermo(i, T, P, Z, HV, HL, iErr)
   double precision :: Cp, B, Zw, ZwL
   integer :: info, nIt, ic
 
-  ! Critical point of the model, to classify a single root: RK-PR. THERMO of
+  ! Critical point of the model, to classify a single root: cubics. THERMO of
   ! the GCA tells when the requested phase does not exist (ic = -1).
   Tc = 0
   Vc = 0
-  if (model == 4) call rkpr_critical(i, Tc, Vc)
+  if (model /= 1) call rkpr_critical(i, Tc, Vc)
   if (.not. (P > 0)) P = 1D0
   call psat_pure(1, 1, T, P, Tc, Vc, info, Z, nIt)
   HV = 0
@@ -516,6 +516,7 @@ subroutine phase_equilibrium_residuals(ks, NCw, FCION, numExp)
         ! liquid, depending on the stability test. The phases are given in the
         ! same order as the experimental data.
         write(6,*) " i = ", i
+        feed = 0D0    ! the model may read beyond NC (DELTAnder of RK-PR did)
         feed(1) = (X1 + Y1)/2
         feed(2) = 1D0 - feed(1)
         indF = 0
@@ -607,6 +608,7 @@ subroutine phase_equilibrium_residuals(ks, NCw, FCION, numExp)
       case (3)
         ! Ternary multiphase flash
         write(6,*) " i = ", i
+        feed = 0D0    ! the model may read beyond NC (DELTAnder of RK-PR did)
         feed(1) = (XEXP(n) + YEXP(n))/2
         feed(2) = (xExp2(n) + yExp2(n))/2
         feed(3) = 1D0 - feed(1) - feed(2)
@@ -747,6 +749,7 @@ subroutine excess_property_residuals(ks, FCION, numExp)
     n = numExp + 1
     Temp = TEXP(n)
     Press = PEXP(n)
+    feed = 0D0    ! the model may read beyond NC (DELTAnder of RK-PR did)
     feed(1) = XEXP(n)
     feed(2) = 1D0 - feed(1)
     if (feed(2) < 0.D0) feed(2) = 1D-20
@@ -856,6 +859,7 @@ subroutine critical_point_residuals(ks, NCw, FCION, numExp)
     n = numExp + 1
     Temp = TEXP(n)
     Press = PEXP(n)
+    feed = 0D0    ! the model may read beyond NC (DELTAnder of RK-PR did)
     feed(1) = XEXP(n)
     feed(2) = 1D0 - feed(1)
     if (bad_temperature(Temp, NCw, NG)) then
@@ -896,6 +900,7 @@ subroutine activity_coefficient_residuals(ks, NCw, FCION, numExp)
     n = numExp + 1
     Temp = TEXP(n)
     Press = PEXP(n)
+    feed = 0D0    ! the model may read beyond NC (DELTAnder of RK-PR did)
     feed(1) = XEXP(n)
     if (mez(ks) == 2) then
       feed(2) = 1.D0 - feed(1)

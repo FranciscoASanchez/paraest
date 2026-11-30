@@ -5,6 +5,15 @@
 !	    in the formats of the binary-parameter matrices of readcomp.
 !	  - readcomp: unused assignment thermoName = "RKPR EOS" removed
 !	    (undeclared, implicitly REAL; gfortran rejects it).
+!	  - SRK (model 2) and PR (model 3) with this package: delta1 = 1 and
+!	    1 + sqrt(2), and Soave's alpha function, a = ac [1 + k (1 - sqrt(Tr))]^2.
+!	    readcomp (model from COMMON /MODEL/): delta1 of the model whatever
+!	    was read; with input j = 0, k = m(omega) of SRK (0.48 + 1.574 w -
+!	    0.176 w^2) or of PR 1976 (0.37464 + 1.54226 w - 0.26992 w^2) and
+!	    the critical volume of the model; with j = 1, omega from k.
+!	    aTder: Soave's alpha for models 2 and 3 (it was for models < 3).
+!	  - DELTAnder: delta1 of the mixture from the NC components only (it
+!	    used the whole arrays, including what the caller had after NC).
 !
 	subroutine RKPR_version (version, thermo_name)
 
@@ -163,6 +172,7 @@
 	common /GCPROM/                    PM, Peneloux, HHA, HHB, HHC, HHD, HHE, HHF, HHG      
 	common /versSUB/                   versRKPR
 	common /ENTALP/                    iEntalp	
+	COMMON /MODEL/                     NMODEL	! paraest: 2 SRK, 3 PR, 4 RK-PR
 
 	data Apar /0.0017D0, -2.4407D0/
 	data Bpar /1.9681D0, 7.4513D0/
@@ -187,6 +197,8 @@
 	    vcEOS(i) = Zrat*vc(i)
 	    Zc = Pc(i)*Vceos(i)/RT
 	    del1(i) =  Dpar(1) + Dpar(2)*(Dpar(3) - Zc)**Dpar(4) + Dpar(5)*(Dpar(3) - Zc)**Dpar(6)
+	    if (NMODEL == 2) del1(i) = 1D0			! paraest: SRK
+	    if (NMODEL == 3) del1(i) = 1D0 + dsqrt(2D0)	! paraest: PR
 	    d1 = del1(i) + 1
 	    y = 1 + (2*d1)**third + (4D0/d1)**third
 	    d1 = (1 + del1(i)*del1(i))/(1 + del1(i))
@@ -195,6 +207,13 @@
 	    ac(i) = OmegaA*RT*RT/Pc(i)
 	    b(i) = OmegaB*RT/Pc(i)
 	    rk(i) = (Apar(2)*Zc + Apar(1))*om(i)**2 + (Bpar(2)*Zc + Bpar(1))*om(i) + (Cpar(2)*Zc + Cpar(1))
+	    if (NMODEL == 2 .OR. NMODEL == 3) then	! paraest: SRK or PR
+	      if (NMODEL == 2) rk(i) = 0.48D0 + om(i)*(1.574D0 - 0.176D0*om(i))
+	      if (NMODEL == 3) rk(i) = 0.37464D0 + om(i)*(1.54226D0 - 0.26992D0*om(i))
+	      Zc = y*OmegaB
+	      Vceos(i) = Zc*RT/Pc(i)
+	      Zrat = 1
+	    endif
 	    Zcin = Zc/Zrat
 	    Vc(i) = Vceos(i)/Zrat
 	    dceos(i) = 1D0/Vceos(i)
@@ -204,6 +223,8 @@
 ! 	    Input are compound parameters. Critical properties are calculated thereof.
 	    
 	    READ (NIN, *) ac(i), b(i), del1(i), rk(i)
+	    if (NMODEL == 2) del1(i) = 1D0			! paraest: SRK
+	    if (NMODEL == 3) del1(i) = 1D0 + dsqrt(2D0)	! paraest: PR
 	    d1 = del1(i) + 1
 	    y = 1 + (2*d1)**third + (4D0/d1)**third
 	    d1 = (1 + del1(i)*del1(i))/(1 + del1(i))
@@ -214,6 +235,8 @@
 	    Pc(i) = OmegaB*Rgas*Tc(i)/b(i)
 	    AA = Apar(2)*Zc + Apar(1); BB = Bpar(2)*Zc + Bpar(1); CC = Cpar(2)*Zc + Cpar(1) - rk(i)
 	    om(i) = (-BB + dsqrt(Bb*BB - 4*AA*CC))/2/AA
+	    if (NMODEL == 2) om(i) = (1.574D0 - dsqrt(max(0D0, 1.574D0**2 - 4*0.176D0*(rk(i) - 0.48D0))))/(2*0.176D0)
+	    if (NMODEL == 3) om(i) = (1.54226D0 - dsqrt(max(0D0, 1.54226D0**2 - 4*0.26992D0*(rk(i) - 0.37464D0))))/(2*0.26992D0)
 	    
 	  endif
 	  read (NIn, *) PM(I), Peneloux(i), HHA(I), HHB(I), HHC(I), HHD(I), HHE(i), HHF(i), HHG(i)
@@ -467,7 +490,7 @@
 	COMMON /MODEL/ NMODEL
 	
 	Tr = T/Tc
-	IF (NMODEL < 3) THEN
+	IF (NMODEL == 2 .OR. NMODEL == 3) THEN	! paraest: SRK, PR (it was NMODEL < 3)
 	
 	  a = ac*(1 + rk*(1 - dsqrt(Tr)))**2
 	  dadT = ac*rk*(rk - (rk + 1)/dsqrt(Tr))/Tc
@@ -860,7 +883,7 @@
 	COMMON /COMPONENTS/            ac, b, d1, rk, Kij, NTDEP
 	
 	TOTN = sum(rn(:NC))
-	D1m = dot_product(rn,d1)/totn
+	D1m = dot_product(rn(:NC), d1(:NC))/totn	! paraest: only the NC components
 	do i = 1, NC
 	  
 	  dD1i(i) = (d1(i) - D1m)/totn

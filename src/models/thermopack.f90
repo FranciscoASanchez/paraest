@@ -1,19 +1,25 @@
 !
 !	paraest copy of thermopack-v0.4.1.f90 (TPfractionFlash/src), made by
 !	tools/port_rkpr.py. Only the routines that GCA (model 1) and RK-PR
-!	(model 4) need: THERMO, ReadParameters, GCA_EoS, RKPR_EoS, Cp_GI, TERMO,
+!	(model 4; also SRK, model 2, and PR, model 3, with the RK-PR package
+!	instead of the cubic package CEOS) need: THERMO, ReadParameters, GCA_EoS, RKPR_EoS, Cp_GI, TERMO,
 !	ArVnder, VCALC, Bcalc, screening, deltapressure, and the external
 !	functions fScld, fDscld used by screening (not paraest's module scaling,
 !	whose functions are module procedures). Changes:
 !	  - THERMO, ReadParameters, ArVnder, Bcalc: branches of the other models
 !	    removed (THERMO returns ic = -99 for them; ReadParameters stops).
+!	    Models 2 and 3 go to the RK-PR branches (RKPR_EoS, readcomp,
+!	    HelmRKPR); ReadParameters puts the model in COMMON /MODEL/ for
+!	    readcomp.
 !	  - ReadParameters: COMMON /cubicEq/ removed (initialized variables in a
 !	    COMMON outside BLOCK DATA; it only served SRK/PR).
 !	  - Bcalc: COMMON /MOL/ with NCM components instead of 2.
 !	  - GCA_EoS: n_deriv and temp_deriv reset at each call (initialized in
 !	    the declaration, they kept the value of a previous call).
 !	  - VCALC: a starting zeta = B/V0 outside (0, 1) is replaced by 0.5, and
-!	    after 300 iterations it returns V = NaN (it looped forever).
+!	    after 300 iterations it returns V = NaN (it looped forever); the
+!	    screening after 30 iterations takes V = nRT/P + B as upper bound of V
+!	    when it has none yet (zetMin = 0 gave V = Inf; there PCALC <= P).
 !
 
 !------------------------------------------------------------------------------------------
@@ -62,7 +68,7 @@ subroutine THERMO (model, NC, phase_type, calc, guess, T, P, n, Z, lnPhi, DLnPhi
 !  Call to GCA-EoS
 	  call GCA_EoS(calc, phase_type, guess, NC, T, P, n, lnPhi, DLnPhi_N, DLnPhi_T, DLnPhi_P, H, Cp, DH_n, Z, B, ic)
 	
-	elseif (model == 4) then
+	elseif (model >= 2 .AND. model <= 4) then	! paraest: SRK, PR, RK-PR
 
 	  Z0 = Z
 	  call RKPR_EoS (calc, phase_type, guess, NC, T, P, n, Z0, lnPhi, DLnPhi_N, DLnPhi_T, DLnPhi_P, H, Cp, DH_n, Z, B, ic)
@@ -91,6 +97,8 @@ subroutine ReadParameters (inputFile, outputFile, model, NC)
 	character(20)           :: thermo_name, version
 
 	common /GCA/               NG, NGA, NST
+	integer                 :: common_model
+	COMMON /MODEL/             common_model
 	
 	if (model == 1) then
 
@@ -101,10 +109,13 @@ subroutine ReadParameters (inputFile, outputFile, model, NC)
 	  call pargr (NC, NG, NGA, NST, inputFile, outputFile)
 	  call parmol (NC, NG, NST, inputFile, outputFile)
 	
-	elseif (model == 4) then
+	elseif (model >= 2 .AND. model <= 4) then	! paraest: SRK, PR, RK-PR
 
 !	  RK-PR EOS
 	  call RKPR_version (version, thermo_name)
+	  common_model = model
+	  if (model == 2) thermo_name = "SRK (RK-PR package)"
+	  if (model == 3) thermo_name = "PR (RK-PR package)"
 	  write (outputFile, 1) thermo_name, version
 	  call readcomp (NC, inputFile, outputFile)
 
@@ -394,7 +405,7 @@ SUBROUTINE ArVnder (NDER, NTD, NC, rn, V, T, Ar, ArV, ArTV, ArV2, Arn, ArVn, ArT
 ! 	  CALL HelmSRKPR(NDer,NTD,rn,V,T, Ar,ArV,ArTV,ArV2,Arn,ArVn,ArTn,Arn2)
 ! 
 ! 	ELSE IF (n_model.EQ.3) THEN
-	IF (n_model == 4) THEN
+	IF (n_model >= 2 .AND. n_model <= 4) THEN	! paraest: SRK, PR, RK-PR
 
 	  CALL HelmRKPR (NDER, NTD, NC, rn, V, T, Ar, ArV, ArTV, ArV2, Arn, ArVn, ArTn, Arn2, ArT, ArTT)
 
@@ -530,7 +541,9 @@ SUBROUTINE VCALC (ITYP, guess, NC, rn, T, P, V0, V, IC)
 	    P_common = P
 	    rn_common = rn
 	    NC_common = NC
-	    call screening (20, deltapressure, CPV/zetMax, CPV/zetMin, bisecTol, V, DP)
+	    zetLow = zetMin
+	    if (zetLow <= 0D0) zetLow = CPV/(TOTN*RGAS*T/P + CPV)	! paraest: no lower bound yet; V = nRT/P + B
+	    call screening (20, deltapressure, CPV/zetMax, CPV/zetLow, bisecTol, V, DP)
 	    zeta = CPV/V
 	    iter = 0
 	  
